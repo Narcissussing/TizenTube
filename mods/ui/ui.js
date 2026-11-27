@@ -65,7 +65,7 @@ function execute_once_dom_loaded() {
   // Shrink the video beside side panels (comments, description) instead of covering it.
   try {
     window.tectonicConfig.featureSwitches.isSqueezebackCapable = true;
-    window.tectonicConfig.featureSwitches.isSqueezebackAnimatable = true;
+    window.tectonicConfig.featureSwitches.isSqueezebackAnimatable = false;
   } catch (e) { }
 
   // We handle key events ourselves.
