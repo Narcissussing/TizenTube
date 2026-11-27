@@ -1,74 +1,85 @@
-// Shows the dislike count (from Return YouTube Dislike) under the dislike button.
-// The label is added on top of YouTube's UI and is never focusable, so navigation is untouched.
+// Brings back dislike counts (from Return YouTube Dislike) by filling YouTube's own
+// dislike text and description stats, so they look and animate like the like count.
+// Called from the JSON.parse hook in adblock.js on every response.
 
 const cache = {};
-const pending = {};
-
-function currentVideoId() {
-  try {
-    const url = new URL(location.hash.substring(1), location.href);
-    return url.searchParams.get('v');
-  } catch (e) {
-    return null;
-  }
-}
+const waiting = {};
 
 function format(n) {
-  if (n >= 1e9) return (n / 1e9).toFixed(n < 1e10 ? 1 : 0).replace(/\.0$/, '') + 'B';
-  if (n >= 1e6) return (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M';
-  if (n >= 1e3) return (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, '') + 'K';
+  const short = (v, unit) => (v < 10 ? v.toFixed(1).replace(/\.0$/, '') : Math.floor(v)) + unit;
+  if (n >= 1e9) return short(n / 1e9, 'bn');
+  if (n >= 1e6) return short(n / 1e6, 'm');
+  if (n >= 1e3) return short(n / 1e3, 'k');
   return String(n);
 }
 
-function fetchDislikes(videoId) {
-  if (cache[videoId] !== undefined || pending[videoId]) return;
-  pending[videoId] = true;
+// Runs fn(count) once the dislike count of videoId is known (now if cached, else after fetching).
+function withDislikes(videoId, fn) {
+  if (cache[videoId] !== undefined) {
+    if (cache[videoId] !== null) fn(cache[videoId]);
+    return;
+  }
+  if (waiting[videoId]) {
+    waiting[videoId].push(fn);
+    return;
+  }
+  waiting[videoId] = [fn];
   fetch('https://returnyoutubedislikeapi.com/votes?videoId=' + encodeURIComponent(videoId))
     .then((res) => res.json())
     .then((data) => {
-      cache[videoId] = typeof data.dislikes === 'number' ? format(data.dislikes) : null;
+      cache[videoId] = typeof data.dislikes === 'number' ? data.dislikes : null;
     })
     .catch(() => {
       cache[videoId] = null;
     })
     .then(() => {
-      delete pending[videoId];
-      update();
+      const fns = waiting[videoId];
+      delete waiting[videoId];
+      if (cache[videoId] !== null) fns.forEach((f) => f(cache[videoId]));
     });
 }
 
-function update() {
-  const videoId = currentVideoId();
-  if (!videoId) return;
-  const button = document.querySelector('ytlr-like-button-renderer yt-icon-button[idomkey="dislike-button"]');
-  if (!button) return;
-
-  if (cache[videoId] === undefined) {
-    fetchDislikes(videoId);
-    return;
+function patchDislikeButton(r, videoId) {
+  const actions = r?.transportControls?.transportControlsRenderer?.engagementActions;
+  if (!actions) return;
+  for (const action of actions) {
+    const like = action?.button?.likeButtonRenderer;
+    if (!like) continue;
+    withDislikes(videoId, (count) => {
+      for (const key of ['dislikeCountText', 'dislikeCountWithDislikeText', 'dislikeCountWithUndislikeText']) {
+        if (like[key]) like[key].simpleText = format(count);
+      }
+    });
   }
-
-  let label = button.querySelector('.tt-dislike-count');
-  if (!cache[videoId]) {
-    if (label) label.remove();
-    return;
-  }
-  if (!label) {
-    label = document.createElement('span');
-    label.className = 'tt-dislike-count';
-    label.setAttribute('aria-hidden', 'true');
-    button.style.position = 'relative';
-    button.appendChild(label);
-  }
-  if (label.textContent !== cache[videoId]) label.textContent = cache[videoId];
 }
 
-const style = document.createElement('style');
-style.textContent =
-  '.tt-dislike-count{position:absolute;top:100%;left:50%;transform:translateX(-50%);' +
-  'margin-top:0.25rem;font-size:1rem;line-height:1;color:#fff;opacity:0.85;' +
-  'white-space:nowrap;pointer-events:none;}';
-document.head.appendChild(style);
+function patchDescription(r, videoId) {
+  const panels = r?.engagementPanels;
+  if (!panels) return;
+  for (const panel of panels) {
+    const items = panel?.engagementPanelSectionListRenderer?.content?.structuredDescriptionContentRenderer?.items;
+    if (!items) continue;
+    for (const item of items) {
+      const factoids = item?.videoDescriptionHeaderRenderer?.factoid;
+      if (!factoids || factoids.some((f) => f?.factoidRenderer?.ttDislikes)) continue;
+      withDislikes(videoId, (count) => {
+        const likesIndex = factoids.findIndex((f) => f?.factoidRenderer?.label?.simpleText === 'Likes');
+        factoids.splice(likesIndex + 1, 0, {
+          factoidRenderer: {
+            value: { simpleText: format(count) },
+            label: { simpleText: 'Dislikes' },
+            accessibilityText: count.toLocaleString() + ' dislikes',
+            ttDislikes: true
+          }
+        });
+      });
+    }
+  }
+}
 
-window.addEventListener('hashchange', update);
-setInterval(update, 1000);
+export default function patchDislikes(r) {
+  const videoId = r?.currentVideoEndpoint?.watchEndpoint?.videoId;
+  if (!videoId) return;
+  patchDislikeButton(r, videoId);
+  patchDescription(r, videoId);
+}

@@ -10,7 +10,6 @@ import './translations/index.js'
 import "./domrect-polyfill";
 import "./features/adblock.js";
 import "./features/sponsorblock.js";
-import "./features/dislikes.js";
 import "./ui/ui.js";
 import "./ui/speedUI.js";
 import "./ui/theme.js";

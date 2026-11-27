@@ -5,6 +5,7 @@ import { timelyAction, longPressData, MenuServiceItemRenderer, ShelfRenderer, Ti
 import { findFeedbackToken } from '../utils/innerTubeCalls.js';
 import { PatchSettings } from '../ui/customYTSettings.js';
 import { t } from 'i18next';
+import patchDislikes from './dislikes.js';
 
 /**
  * This is a minimal reimplementation of the following uBlock Origin rule:
@@ -18,6 +19,9 @@ import { t } from 'i18next';
 const origParse = JSON.parse;
 JSON.parse = function () {
   const r = origParse.apply(this, arguments);
+  try {
+    patchDislikes(r);
+  } catch (e) { }
   try {
     const adBlockEnabled = configRead('enableAdBlock');
     const signinReminderEnabled = configRead('enableSigninReminder');
