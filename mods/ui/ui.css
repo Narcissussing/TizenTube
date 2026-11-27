@@ -155,8 +155,3 @@ div[idomkey="shadow"] {
 .ytContribIconHost::before {
     font-family: "YouTube Icons Outlined";
 }
-/* Smooth slide when the video shrinks beside side panels. */
-ytlr-player,
-ytlr-squeezeback-player-overlay {
-    transition: transform 300ms cubic-bezier(0.2, 0, 0, 1) !important;
-}
