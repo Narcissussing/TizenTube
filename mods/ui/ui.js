@@ -63,7 +63,7 @@ function execute_once_dom_loaded() {
   }
 
   // Shrink the video beside side panels (comments, description) instead of covering it.
-  // YouTube's own animation breaks navigation on some TVs, so it stays off.
+  // YouTube's own animation breaks navigation on some TVs, so ui.css animates it instead.
   try {
     window.tectonicConfig.featureSwitches.isSqueezebackCapable = true;
     window.tectonicConfig.featureSwitches.isSqueezebackAnimatable = false;
